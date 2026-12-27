@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Renyah, boulangerie</title>
+    <meta
+      name="description"
+      content="Toko roti Prancis: croissant, cromboloni, croissant kubus, crookie, dan roti lain yang sedang ramai. Dipanggang tiga kali sehari."
+    />
+    <meta name="theme-color" content="#ffd873" />
+    <link rel="icon" href="img/ikon.svg" type="image/svg+xml" />
+    <link rel="preload" href="font/bagel.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="css/gaya.css" />
+  </head>
+  <body>
+    <a class="lompat" href="#roti">Langsung ke daftar roti</a>
+    <div id="muat" aria-hidden="true"><b>Renyah</b><i></i></div>
+
+    <header>
+      <a href="#buka" class="merek">Renyah</a>
+      <nav aria-label="Utama"><a href="#roti">Roti</a><a href="#toko">Toko</a><a href="#jam">Jam oven</a></nav>
+      <a href="#kotak" class="kot">Kotak <span id="isi">0</span></a>
+    </header>
+
+    <canvas id="panggung" aria-hidden="true"></canvas>
+
+    <main>
+      <section id="buka">
+        <h1>Renyah</h1>
+        <p class="atas">Croissant dan roti Prancis<br />yang lagi ramai dicari.</p>
+        <p class="bawah">Dipanggang tiga kali sehari,<br />jadi datanglah selagi hangat.</p>
+        <button id="pegang" aria-label="Croissant, geser untuk memutarnya"></button>
+      </section>
+
+      <section id="lapis">
+        <div class="lekat">
+          <article>
+            <h2>Dilipat sampai 27 lapis</h2>
+            <p>Mentega dingin dibungkus adonan, digilas, lalu dilipat tiga sebanyak tiga kali. Tiap lipatan istirahat dulu di kulkas.</p>
+          </article>
+          <article>
+            <h2><output id="suhu">24</output>°C</h2>
+            <p>Di dalam oven, air di mentega jadi uap dan mengangkat lapisannya satu per satu. Kulitnya pelan-pelan jadi cokelat emas.</p>
+          </article>
+          <article>
+            <h2>Belah, dengarkan</h2>
+            <p>Croissant yang jadi berongga seperti sarang lebah: luarnya pecah, dalamnya masih tertarik.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="roti" aria-label="Daftar roti">
+        <div class="lekat">
+          <canvas id="glasir" aria-hidden="true"></canvas>
+          <canvas id="kue" aria-hidden="true"></canvas>
+          <div id="kartu"></div>
+          <p id="petunjuk">Geser rotinya untuk memutar</p>
+        </div>
+      </section>
+
+      <section id="toko">
+        <div class="lekat">
+          <canvas
+            id="jalan"
+            role="img"
+            aria-label="Berjalan dari seberang jalan masuk ke toko roti berkayu merah anggur, sampai di depan etalase"
+          ></canvas>
+          <p>Baunya sampai ke seberang jalan.</p>
+          <p>Pintunya memang selalu dibuka.</p>
+          <p>Tunjuk saja yang kamu mau.</p>
+          <div id="etalase"></div>
+        </div>
+      </section>
+
+      <section id="jam">
+        <h2>Keluar dari oven</h2>
+        <p id="lagi"></p>
+        <ol id="gelombang"></ol>
+      </section>
+
+      <section id="kotak">
+        <div class="kiri">
+          <h2>Isi satu kotak</h2>
+          <p>Muat enam. Sentuh rotinya untuk memasukkan, sentuh lagi di dalam kotak untuk mengeluarkan.</p>
+          <div id="nampan"></div>
+        </div>
+        <div class="kanan">
+          <div id="dus">
+            <div class="alas"></div>
+            <div class="tutup"><b>Renyah</b></div>
+          </div>
+          <p id="total" aria-live="polite"></p>
+          <button id="salin" disabled>Salin pesanan</button>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div>
+        <h3>Datang</h3>
+        <p>Jalan Kenanga 12, Jakarta<br />Kursi di teras ada enam.</p>
+      </div>
+      <div>
+        <h3>Buka</h3>
+        <p>Setiap hari 06.30 sampai 20.00,<br />atau sampai etalasenya kosong.</p>
+      </div>
+      <div>
+        <h3>Tentang web ini</h3>
+        <p>
+          Renyah adalah toko konsep. Alamat dan harganya contoh. Model croissant, tekstur, dan perabotnya dari Poly Haven, sisanya dimodelkan di
+          Blender.
+        </p>
+      </div>
+    </footer>
+    <noscript
+      ><style>
+        #muat {
+          display: none;
+        }
+      </style></noscript
+    >
+    <script src="lib/lenis.min.js"></script>
+    <script src="lib/three.min.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/croissant.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>

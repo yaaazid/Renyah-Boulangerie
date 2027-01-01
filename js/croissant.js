@@ -122,6 +122,8 @@ const Croissant = (() => {
     };
     return m;
   }
+  let q = 1.5,
+    dp = 1;
   async function siap(kanvas, kecil, maju) {
     R = new THREE.WebGLRenderer({ canvas: kanvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
     R.outputColorSpace = THREE.SRGBColorSpace;
@@ -136,10 +138,10 @@ const Croissant = (() => {
     const l = new THREE.DirectionalLight('#fff0d6', 2.5);
     l.position.set(-16, 26, 34);
     l.castShadow = true;
-    l.shadow.mapSize.setScalar(kecil ? 1024 : 2048);
+    l.shadow.mapSize.setScalar(1024);
     Object.assign(l.shadow.camera, { left: -30, right: 30, top: 24, bottom: -24, near: 5, far: 90 });
-    l.shadow.radius = 9;
-    l.shadow.blurSamples = 14;
+    l.shadow.radius = 5;
+    l.shadow.blurSamples = 9;
     l.shadow.bias = -0.0012;
     l.shadow.normalBias = 0.06;
     scene.add(l);
@@ -211,7 +213,22 @@ const Croissant = (() => {
     }
     scene.add(remah);
     ukur();
-    R.compile(scene, cam);
+    // shader dan kedua keadaan (utuh dan terbelah) disiapkan di balik layar pembuka, lalu diukur waktu satu bingkainya
+    S.belah = 1;
+    gambar(0);
+    await Promise.race([R.compileAsync(scene, cam), jeda(2500)]);
+    gambar(0);
+    await tuntas(R.getContext());
+    S.belah = 0;
+    let t = 0;
+    for (;;) {
+      t = await ukurGL(R.getContext(), () => gambar(0));
+      if (window.__paksa || t < 14 || !pelan()) break;
+    }
+    if (t > 30 && !window.__paksa) {
+      buang();
+      throw 'kartu grafis terlalu lambat';
+    }
     return true;
   }
   let ke = 0;
@@ -232,12 +249,26 @@ const Croissant = (() => {
     }
   }
   function ukur() {
-    W = innerWidth;
-    H = R.domElement.clientHeight || innerHeight;
-    R.setPixelRatio(Math.min(devicePixelRatio, W < 860 ? 2 : 1.75));
+    const l = layar();
+    W = l[0];
+    H = l[2];
+    // paling tajam 1,5 kali, dan tidak pernah lebih dari 2,2 juta titik
+    dp = Math.min(devicePixelRatio || 1, q, Math.sqrt(2.2e6 / (W * H)));
+    R.setPixelRatio(dp);
     R.setSize(W, H, false);
     cam.aspect = W / H;
     cam.updateProjectionMatrix();
+  }
+  /** Satu tingkat lebih ringan; false kalau sudah yang paling ringan. */
+  function pelan() {
+    if (dp < 0.75) return false;
+    q = Math.max(0.7, dp * 0.76);
+    ukur();
+    return true;
+  }
+  function buang() {
+    R.dispose();
+    R.forceContextLoss();
   }
   const M = new THREE.Matrix4(),
     Q = new THREE.Quaternion(),
@@ -278,5 +309,5 @@ const Croissant = (() => {
     remah.instanceMatrix.needsUpdate = true;
     R.render(scene, cam);
   }
-  return { siap, S, tabur, ukur, gambar, clamp, lerp, ss };
+  return { siap, S, tabur, ukur, gambar, pelan, buang, clamp, lerp, ss };
 })();

@@ -34,3 +34,9 @@ Roti dan toko dirender di Blender. Skripnya ada di folder `blender`, bahannya di
 - three.js dan Lenis: MIT
 
 Renyah adalah toko konsep. Alamat dan harganya contoh.
+
+## Kelancaran di berbagai perangkat
+
+Di balik layar pembuka, `js/lancar.js` menguji kartu grafis perangkatnya. Yang kuat mendapat croissant 3D penuh, yang lebih lemah mendapat ketajaman yang diturunkan, dan perangkat tanpa kartu grafis yang memadai mendapat gambar yang sudah jadi dari `data/putar`, `data/bakar`, dan `data/belah-*`. Kalau di tengah jalan halaman melambat, `penjaga` menurunkan bebannya sendiri.
+
+Kalau bentuk 3D-nya diubah, gambar jadinya perlu dibuat ulang. Angka `?v=` di `index.html` perlu diganti setiap kali file CSS atau JS berubah, supaya pengunjung lama tidak memakai campuran versi.

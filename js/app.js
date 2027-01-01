@@ -138,23 +138,34 @@ const muatGambar = (u) =>
     g.onerror = () => ya(null);
     g.src = u;
   });
+/* Foto berurutan dalam satu berkas. Yang disimpan berkas kecilnya; yang dibuka jadi gambar hanya yang dekat dengan
+   yang sedang dilihat, ditambah beberapa yang jarang-jarang untuk geseran cepat. Kalau semuanya dibuka sekaligus,
+   memorinya bisa lebih dari 600 MB dan ponsel menutup halamannya. */
+const bukaFoto = (b) =>
+  window.createImageBitmap
+    ? createImageBitmap(b).catch(() => null)
+    : muatGambar(URL.createObjectURL(b)).then((g) => (g && URL.revokeObjectURL(g.src), g));
 class Urut {
-  constructor(alamat, n) {
+  constructor(alamat, n, jarang, dekat) {
     this.a = alamat;
     this.n = n;
+    this.jarang = jarang;
+    this.jauh = dekat;
+    this.b = [];
     this.g = [];
+    this.antre = new Set();
     this.jalan = false;
+    this.di = -99;
   }
-  /* satu berkas berisi semua sudut, ditampilkan sambil mengalir */
   async mulai() {
     if (this.jalan) return;
     this.jalan = true;
+    this.henti = new AbortController();
     try {
-      const r = (await fetch(this.a)).body.getReader();
+      const r = (await fetch(this.a, { signal: this.henti.signal })).body.getReader();
       let sisa = new Uint8Array(0),
         isi = null,
         k = 0;
-      const tunggu = [];
       for (;;) {
         const { done, value } = await r.read();
         if (value) {
@@ -172,34 +183,59 @@ class Urut {
           }
         }
         while (isi && k < isi.length && sisa.length - o >= isi[k][1]) {
-          const [i, n] = isi[k++],
-            u = URL.createObjectURL(new Blob([sisa.slice(o, o + n)], { type: 'image/webp' }));
+          const [i, n] = isi[k++];
+          this.b[i] = new Blob([sisa.slice(o, o + n)], { type: 'image/webp' });
           o += n;
-          tunggu.push(
-            muatGambar(u).then((g) => {
-              this.g[i] = g;
-              kotor = true;
-              URL.revokeObjectURL(u);
-            }),
-          );
+          if (this.perlu(i)) this.buka(i);
         }
         if (o) sisa = sisa.slice(o);
         if (done) break;
       }
-      await Promise.all(tunggu);
-      this.selesai = true;
     } catch {
       this.jalan = false;
     }
   }
-  /* gambar yang sudah jauh dilepas supaya memori ponsel aman */
+  selisih(i) {
+    const d = Math.abs(i - this.di);
+    return this.putar ? Math.min(d, this.n - d) : d;
+  }
+  perlu(i) {
+    return i % this.jarang == 0 || this.selisih(i) <= this.jauh;
+  }
+  buka(i) {
+    if (this.g[i] || !this.b[i] || this.antre.has(i)) return;
+    this.antre.add(i);
+    bukaFoto(this.b[i]).then((g) => {
+      this.antre.delete(i);
+      if (!g || !this.jalan || !this.perlu(i)) return g?.close?.();
+      this.g[i] = g;
+      kotor = true;
+    });
+  }
+  /* pindahkan jendelanya: yang dekat dibuka, yang sudah jauh ditutup */
+  geser(i) {
+    if (i === this.di) return;
+    this.di = i;
+    for (let d = 0; d <= this.jauh; d++) for (const s of [1, -1]) this.buka(this.putar ? (((i + d * s) % this.n) + this.n) % this.n : i + d * s);
+    for (const k in this.g)
+      if (this.g[k] && k % this.jarang && this.selisih(+k) > this.jauh + 3) {
+        this.g[k].close?.();
+        delete this.g[k];
+      }
+  }
   lepas() {
-    if (this.selesai) {
-      this.g = [];
-      this.jalan = this.selesai = false;
-    }
+    if (!this.jalan) return;
+    this.henti?.abort();
+    this.g.forEach((g) => g?.close?.());
+    this.b = [];
+    this.g = [];
+    this.antre.clear();
+    this.jalan = false;
+    this.di = -99;
   }
   dekat(i, putar) {
+    this.putar = putar;
+    this.geser(i);
     for (let d = 0; d < this.n; d++)
       for (const s of [1, -1]) {
         let k = i + d * s;
@@ -209,9 +245,9 @@ class Urut {
   }
 }
 let kotor = true;
-const foto = ROTI.map((r) => new Urut(`data/${r.k}.pak.bin`, FOTO)),
+const foto = ROTI.map((r) => new Urut(`data/${r.k}.pak.bin`, FOTO, 10, 3)),
   hp = lebar / tinggi < 0.62,
-  jalan = new Urut(`data/${hp ? 'hp' : 'toko'}.pak.bin`, LANGKAH);
+  jalan = new Urut(`data/${hp ? 'hp' : 'toko'}.pak.bin`, LANGKAH, 16, 4);
 
 /* ---------- glasir: warna berikutnya meleleh turun ---------- */
 const kg = $('#glasir'),
@@ -220,7 +256,8 @@ const kg = $('#glasir'),
   k2 = kk.getContext('2d'),
   kj = $('#jalan'),
   j2 = kj.getContext('2d');
-let rasio = 1;
+let rasio = 1,
+  diam = false; // true: croissant dari gambar jadi, bukan 3D langsung
 const acak = (n) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
@@ -256,7 +293,7 @@ function lelehan(c, warna, p, benih) {
   c.closePath();
   c.save();
   c.shadowColor = '#3a120a55';
-  c.shadowBlur = 26 * rasio;
+  c.shadowBlur = diam ? 0 : 20 * rasio;
   c.shadowOffsetY = 10 * rasio;
   c.fillStyle = warna;
   c.fill();
@@ -291,7 +328,9 @@ function semai(x, y, n, w) {
   }
   if (biji.length > 160) biji.splice(0, biji.length - 160);
 }
-const P = { putar: 0, v: 0, seret: false, i: 0 };
+const P = { putar: 0, v: 0, seret: false, i: 0 },
+  ptj = $('#petunjuk'),
+  tkL = $('#toko .lekat');
 function gambarRoti(t, dt) {
   const n = ROTI.length,
     i = clamp(Math.floor(t), 0, n - 1),
@@ -358,14 +397,14 @@ function gambarRoti(t, dt) {
       o = ss(0.9, 1, f);
       y = (1 - o) * 60;
     }
-    a.style.opacity = o;
-    a.style.visibility = o > 0.02 ? 'visible' : 'hidden';
-    a.style.transform = `translateY(${y}px)`;
-    a.style.pointerEvents = o > 0.6 ? 'auto' : 'none';
+    tulis(a, 'opacity', +o.toFixed(3));
+    tulis(a, 'visibility', o > 0.02 ? 'visible' : 'hidden');
+    tulis(a, 'transform', `translateY(${y.toFixed(1)}px)`);
+    tulis(a, 'pointerEvents', o > 0.6 ? 'auto' : 'none');
   });
   const r = pindah > 0.5 ? ROTI[i + 1] : ROTI[i];
   P.i = pindah > 0.5 ? i + 1 : i;
-  $('#petunjuk').style.color = r.t;
+  tulis(ptj, 'color', r.t);
   return pindah > 0.12 ? ROTI[i + 1] : r;
 }
 /* ---------- jalan masuk toko ---------- */
@@ -396,16 +435,17 @@ function gambarToko(p) {
     j2.globalAlpha = 1;
   }
   const s = Math.max(lebar / 16, tinggi / 9);
-  etalase.style.cssText = `width:${s * 16}px;height:${s * 9}px;left:${(lebar - s * 16) / 2 - (hp ? 0.126 : pan) * s * 16}px;top:${(tinggi - s * 9) / 2}px;visibility:${p > 0.9 ? 'visible' : 'hidden'}`;
-  $('#toko .lekat').style.setProperty('--redup', 1 - ss(0.56, 0.7, p));
+  const ec = `width:${s * 16}px;height:${s * 9}px;left:${((lebar - s * 16) / 2 - (hp ? 0.126 : pan) * s * 16).toFixed(1)}px;top:${(tinggi - s * 9) / 2}px;visibility:${p > 0.9 ? 'visible' : 'hidden'}`;
+  if (etalase._c !== ec) etalase.style.cssText = etalase._c = ec;
+  tulis(tkL, '--redup', (1 - ss(0.56, 0.7, p)).toFixed(3));
   [
     [0.02, 0.26],
     [0.36, 0.6],
     [0.8, 1.2],
   ].forEach(([a, b], i) => {
     const o = ss(a, a + 0.06, p) * (1 - ss(b - 0.06, b, p));
-    kata[i].style.opacity = o;
-    kata[i].style.transform = `translateY(${(1 - o) * 34}px)`;
+    tulis(kata[i], 'opacity', o.toFixed(3));
+    tulis(kata[i], 'transform', `translateY(${((1 - o) * 34).toFixed(1)}px)`);
   });
 }
 
@@ -430,11 +470,11 @@ NAMPAN.forEach(([k, x, y]) => {
 });
 
 /* ---------- gulir ---------- */
-const lenis = tenang ? null : new Lenis({ lerp: 0.11, wheelMultiplier: 1 });
+const lenis = tenang || sentuh ? null : new Lenis({ lerp: 0.14, wheelMultiplier: 1 });
 function gulir(s) {
   const e = $(s);
   if (lenis) lenis.scrollTo(e, { duration: 1.7 });
-  else e.scrollIntoView();
+  else e.scrollIntoView({ behavior: tenang ? 'auto' : 'smooth' });
 }
 document.querySelectorAll('a[href^="#"]').forEach(
   (a) =>
@@ -448,7 +488,7 @@ const bagian = ['buka', 'lapis', 'roti', 'toko', 'jam', 'kotak'];
 function ukur() {
   const w = innerWidth,
     h = $('#roti .lekat').clientHeight || innerHeight;
-  if (w == lebar && Math.abs(h - tinggi) < 2 && kg.width > 300) {
+  if (w == lebar && Math.abs(h - tinggi) < (sentuh ? 180 : 2) && kg.width > 300) {
     bagian.forEach((k) => {
       const r = $('#' + k).getBoundingClientRect();
       kot[k] = [r.top + scrollY, r.height];
@@ -458,7 +498,7 @@ function ukur() {
   lebar = w;
   tinggi = h;
   kecil = lebar < 860;
-  rasio = Math.min(devicePixelRatio || 1, kecil ? 2 : 1.75);
+  rasio = Math.min(devicePixelRatio || 1, diam ? 1 : 1.5, Math.sqrt(2e6 / (lebar * tinggi)));
   for (const c of [kg, kk, kj]) {
     c.width = lebar * rasio;
     c.height = tinggi * rasio;
@@ -509,7 +549,7 @@ seret(
     C.putar += dx * 0.008;
     C.miring = clamp(C.miring + dy * 0.004, -0.5, 0.5);
     sisa += awal ? 9 : Math.hypot(dx, dy) * 0.09;
-    if (tiga && sisa >= 1) {
+    if (tiga && !diam && sisa >= 1) {
       Croissant.tabur((v.clientX / lebar) * 2 - 1, 1 - (v.clientY / tinggi) * 2, Math.min(9, sisa | 0), awal ? 0.8 : 1);
       sisa %= 1;
     }
@@ -535,9 +575,12 @@ seret(
 );
 
 /* ---------- bingkai ---------- */
+const suE = $('#suhu');
+let pgE = $('#panggung');
 const lap = [...document.querySelectorAll('#lapis article')],
   kepala = document.documentElement;
 let lalu = 0,
+  yG = -1,
   pecah = false,
   tT = -1,
   tK = -1,
@@ -576,24 +619,27 @@ function bingkai(w) {
       C.vPutar *= 0.94;
       C.putar += C.vPutar * dt;
       C.miring *= 0.95;
-      if (!tenang) C.putar += dt * 0.12 * (1 - Math.min(1, Math.abs(C.vPutar)));
+      if (!tenang && !diam) C.putar += dt * 0.12 * (1 - Math.min(1, Math.abs(C.vPutar)));
     }
     if (C.belah > 0.12 && !pecah) {
       pecah = true;
-      Croissant.tabur(C.x, C.y, 60, 1.3);
+      if (!diam) Croissant.tabur(C.x, C.y, 60, 1.3);
     }
     if (C.belah < 0.02) pecah = false;
-    $('#panggung').style.transform = `translateY(${Math.min(0, yR - tinggi - y)}px)`;
-    Croissant.gambar(dt);
-    $('#suhu').textContent = Math.round(lerp(24, 190, ss(0.34, 0.6, l)));
+    tulis(pgE, 'transform', `translateY(${Math.min(0, yR - tinggi - y).toFixed(1)}px)`);
+    if (diam) Jadi.gambar(a, l);
+    else if (Math.abs(y - yG) > 0.2 || genggam || !tenang || biji.length) Croissant.gambar(dt);
+    yG = y;
+    const sh = Math.round(lerp(24, 190, ss(0.34, 0.6, l)));
+    if (suE._s !== sh) suE.textContent = suE._s = sh;
     [
       [0.02, 0.3],
       [0.34, 0.66],
       [0.72, 1.3],
     ].forEach(([s, e], i) => {
       const o = ss(s, s + 0.05, l) * (1 - ss(e - 0.05, e, l));
-      lap[i].style.opacity = o;
-      lap[i].style.transform = `translateY(${(1 - o) * 44}px)`;
+      tulis(lap[i], 'opacity', o.toFixed(3));
+      tulis(lap[i], 'transform', `translateY(${((1 - o) * 44).toFixed(1)}px)`);
     });
   }
   let d = ROTI[0].w,
@@ -654,15 +700,99 @@ function bingkai(w) {
   }
   dasarWarna(d, t);
   kotor = false;
-  requestAnimationFrame(bingkai);
 }
+/* ---------- croissant dari gambar jadi, untuk perangkat tanpa kartu grafis yang memadai ----------
+   putar: croissant emas dari 24 sudut. bakar: adonan jadi emas. belah: terbuka, susunannya beda di layar tegak (p) dan mendatar (l).
+   Letak dan besarnya tetap mengikuti gulir lewat transform, jadi geraknya halus. */
+const Jadi = (() => {
+  let k, x, P1, B1, B2, akhir, n1;
+  return {
+    async siap() {
+      const o = lebar / tinggi < 0.9 ? 'p' : 'l';
+      k = document.createElement('canvas');
+      k.width = k.height = 1300;
+      x = k.getContext('2d');
+      k.id = 'roti3';
+      P1 = new Urut('data/putar.pak.bin', 24, 6, 3);
+      B1 = new Urut('data/bakar.pak.bin', 12, 3, 6);
+      B2 = new Urut(`data/belah-${o}.pak.bin`, 14, 4, 7);
+      const w = document.createElement('div');
+      w.id = 'panggung2';
+      w.append(k);
+      pgE.replaceWith(w);
+      pgE = w;
+      P1.mulai().then(() => (B1.mulai(), B2.mulai()));
+      for (let i = 0; i < 300 && !P1.dekat(0, true); i++) await jeda(20);
+      if (!P1.dekat(0, true)) throw 'gambar tidak termuat';
+    },
+    gambar(a, l) {
+      let s, i;
+      if (C.belah > 0) [s, i] = [B2, Math.round(C.belah * 13)];
+      else if (C.panggang < 1 || a > 0.35) [s, i] = [B1, Math.round(C.panggang * 11)];
+      else {
+        // sebelum adonannya mulai berubah, arahnya dikembalikan ke depan
+        const b = a > 0.02 ? 0 : C.putar;
+        C.pt = (C.pt ?? 0) + (((((b - (C.pt ?? 0) + Math.PI) % 6.2832) + 6.2832) % 6.2832) - Math.PI) * 0.2;
+        [s, i] = [P1, (((Math.round((C.pt / 6.2832) * 24) % 24) + 24) % 24)];
+      }
+      const im = s.dekat(i, s === P1) || akhir;
+      if (im && (im !== akhir || n1 !== i)) {
+        x.clearRect(0, 0, 1300, 1300);
+        try {
+          x.drawImage(im, 0, 0, 1300, 1300);
+          akhir = im;
+          n1 = i;
+        } catch {
+          akhir = null;
+        }
+      }
+      // satu gambar memuat 30 satuan dunia; tinggi layar memuat 25,5
+      const u = (tinggi / 25.51) * 30 * C.skala;
+      tulis(k, 'transform', `translate(${(lebar / 2 + (C.x * lebar) / 2).toFixed(1)}px,${(tinggi / 2 - (C.y * tinggi) / 2).toFixed(1)}px) scale(${(u / 1300).toFixed(4)}) translate(-650px,-650px)`);
+    },
+  };
+})();
+const jadiDiam = async () => {
+  if (diam) return;
+  await Jadi.siap();
+  diam = true;
+  akar.add('diam');
+  kg.width = 1;
+  ukur();
+};
+const jaga = penjaga(
+  () => tiga && !diam && scrollY < kot.roti[0],
+  (t) => {
+    if (t > 90 || !Croissant.pelan()) jadiDiam().then(() => Croissant.buang(), () => {});
+  },
+);
+const putaran = (w) => {
+  requestAnimationFrame(putaran);
+  jaga(w);
+  bingkai(w);
+};
 (async () => {
   const m = $('#muat');
   ukur();
   try {
-    tiga = await Croissant.siap($('#panggung'), kecil, (p) => m.style.setProperty('--m', p * 100 + '%'));
+    const isi = (p) => m.style.setProperty('--m', p * 100 + '%');
+    isi(0.15);
+    try {
+      if (!window.__paksa && (await lemahGL())) throw 'tanpa kartu grafis yang memadai';
+      await Croissant.siap($('#panggung'), kecil || sentuh, isi);
+    } catch (e) {
+      console.info('Renyah memakai gambar croissant:', e);
+      isi(0.6);
+      await jadiDiam();
+      isi(1);
+    }
+    tiga = true;
+    pgE.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      jadiDiam();
+    });
   } catch (e) {
-    console.warn('3D tidak tersedia', e);
+    console.warn('croissant tidak tersedia', e);
     const g = await muatGambar('img/cadangan.webp');
     if (g) {
       g.alt = '';
@@ -675,6 +805,8 @@ function bingkai(w) {
   }
   await document.fonts.ready;
   ukur();
-  requestAnimationFrame(bingkai);
+  requestAnimationFrame(putaran);
   setTimeout(() => m.classList.add('sudah'), 250);
+  setTimeout(() => m.remove(), 1400);
+  window.__siap = true;
 })();

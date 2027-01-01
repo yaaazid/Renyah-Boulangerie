@@ -847,3 +847,28 @@ footer p {
     transition-duration: 0.01s !important;
   }
 }
+
+/* ===== Kelancaran di semua perangkat ===== */
+/* croissant dari gambar jadi, untuk perangkat tanpa kartu grafis yang memadai */
+#panggung2 {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 2;
+  pointer-events: none;
+}
+#roti3 {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1300px;
+  height: 1300px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+/* kanvas di ponsel setinggi layar penuh, jadi tidak ikut melar saat bilah alamat bergerak */
+.sentuh #panggung,
+.sentuh #panggung2 {
+  bottom: auto;
+  height: 100lvh;
+}
